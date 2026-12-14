@@ -114,3 +114,20 @@ html {
     scrollbar-color: #cbd5e1 transparent;
   }
 }
+/* Stampa (es. "Stampa programma" nella pagina viaggio) */
+@media print {
+  @page {
+    margin: 15mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  /* Se la pagina ha un foglio di stampa (es. "Stampa programma", teletrasportato in <body>),
+     si stampa solo quello: app, menu, toast e overlay restano fuori senza doverli escludere uno a uno. */
+  body:has(> .print-sheet) > :not(.print-sheet) {
+    display: none !important;
+  }
+}

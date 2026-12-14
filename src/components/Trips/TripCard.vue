@@ -8,8 +8,11 @@ import CardFooter from '@/components/ui/card/CardFooter.vue'
 import CardTitle from '@/components/ui/card/CardTitle.vue'
 import Badge from '@/components/ui/badge/Badge.vue'
 import Button from '@/components/ui/button/Button.vue'
-import { Star, Users, Calendar, MapPin, ArrowRight } from 'lucide-vue-next'
+import { Star, Users, Calendar, MapPin, ArrowRight, Zap } from 'lucide-vue-next'
 import { getImageUrl } from '@/utils/image'
+import { getDiscount } from '@/utils/price'
+import { getAvailableSeats, isLastMinuteVisible } from '@/utils/offer'
+import { formatOfferShortDateRange } from '@/utils/date'
 
 const props = defineProps<{
   trip: any
@@ -81,21 +84,12 @@ const reviewsCount = computed(() => {
   return reviews?.data?.length || 0
 })
 
-const availableSeats = computed(() => {
-  if (!offerData.value) return 0
-  const max = offerData.value.maxParticipants || 0
-  const occupied = offerData.value.occupiedSeats || 0
-  return Math.max(0, max - occupied)
-})
+const availableSeats = computed(() => getAvailableSeats(offerData.value))
 
-const dateRange = computed(() => {
-  if (!offerData.value) return ''
-  const start = offerData.value.startDate
-  const end = offerData.value.endDate
-  if (!start || !end) return ''
-  const formatDate = (d: string) => new Date(d).toLocaleDateString('it-IT', { day: '2-digit', month: 'short' })
-  return `${formatDate(start)} - ${formatDate(end)} ${new Date(end).getFullYear()}`
-})
+const dateRange = computed(() => formatOfferShortDateRange(offerData.value))
+
+const discount = computed(() => getDiscount(offerData.value))
+const showLastMinute = computed(() => isLastMinuteVisible(offerData.value))
 
 const totalPrice = computed(() => {
   if (!offerData.value) return 0
@@ -119,7 +113,7 @@ const totalPrice = computed(() => {
         </div>
 
         <!-- Top Badges & Destination -->
-        <div class="absolute top-4 left-4 flex gap-2">
+        <div class="absolute top-4 left-4 right-24 flex flex-wrap gap-2">
           <!-- Destination Pill -->
           <div class="bg-white/90 backdrop-blur-md px-2 py-1 rounded-xl flex items-center gap-1 shadow-sm w-fit">
             <MapPin class="w-3.5 h-3.5 text-primary" />
@@ -127,6 +121,10 @@ const totalPrice = computed(() => {
           </div>
 
           <div class="flex gap-2">
+            <Badge v-if="showLastMinute"
+              class="bg-amber-500/90 backdrop-blur-md text-white border-none shadow-sm gap-1">
+              <Zap class="w-3 h-3 fill-white" /> Last minute
+            </Badge>
             <Badge v-if="availableSeats <= 3 && availableSeats > 0"
               class="bg-orange-500/90 backdrop-blur-md text-white border-none shadow-sm animate-pulse">
               {{ availableSeats === 1 ? 'Ultimo posto!' : `Ultimi ${availableSeats} posti liberi` }}
@@ -152,8 +150,17 @@ const totalPrice = computed(() => {
           <div class="flex flex-col leading-tight">
             <span class="text-[10px] text-muted-foreground uppercase font-bold">{{ offers.length > 1 ? 'A partire da' :
               'Costo totale' }}</span>
-            <span class="text-base font-black text-primary">{{ totalPrice }}€</span>
+            <div class="flex items-baseline gap-1.5">
+              <span v-if="discount" class="text-xs font-bold text-slate-400 line-through">{{ discount.original }}€</span>
+              <span class="text-base font-black text-primary">{{ totalPrice }}€</span>
+            </div>
           </div>
+        </div>
+
+        <!-- Discount Pill -->
+        <div v-if="discount"
+          class="absolute bottom-4 right-4 bg-rose-500 text-white px-2.5 py-1 rounded-xl shadow-lg text-sm font-black">
+          -{{ discount.percent }}%
         </div>
       </div>
 

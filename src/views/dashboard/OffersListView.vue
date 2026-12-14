@@ -16,8 +16,11 @@ import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { parseDate, type DateValue } from '@internationalized/date'
 import {
-    Plus, Pencil, Trash2, Tag, Loader2, X, Save, Calendar, Eye, Heart,
+    Plus, Pencil, Trash2, Tag, Loader2, X, Save, Calendar, Eye, Heart, Zap, AlertTriangle,
 } from 'lucide-vue-next'
+import { getDiscount } from '@/utils/price'
+import { isOfferBookable, DEFAULT_DAYS_BEFORE_CLOSE } from '@/utils/date'
+import { isLastMinuteVisible } from '@/utils/offer'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { useToast } from '@/composables/useToast'
 import { TableSkeleton } from '@/components/ui/skeleton'
@@ -32,7 +35,8 @@ const offers = ref<any[]>([])
 const trips = ref<any[]>([])
 const loading = ref(true)
 const deleting = ref<string | null>(null)
-const togglingPriority = ref<string | null>(null)
+// Flag dell'offerta in aggiornamento, come "<documentId>:<campo>" (es. "abc:lastMinute")
+const togglingFlag = ref<string | null>(null)
 const selectedOffer = ref<any>(null)
 const offerBookings = ref<any[]>([])
 const loadingDetails = ref(false)
@@ -66,6 +70,7 @@ interface Supplement {
 const form = ref({
     trip: '',
     price: '',
+    originalPrice: '',
     depositPrice: '',
     startDate: '',
     endDate: '',
@@ -75,12 +80,13 @@ const form = ref({
     installmentConfigs: [] as InstallmentConfig[],
     itinerary: [] as { title: string; description: string }[],
     supplements: [] as Supplement[],
-    daysBeforeClose: 30,
+    daysBeforeClose: DEFAULT_DAYS_BEFORE_CLOSE as number | string,
+    lastMinute: false,
     attivo: true
 })
 
 const resetForm = () => {
-    form.value = { trip: '', price: '', depositPrice: '', startDate: '', endDate: '', maxParticipants: '', occupiedSeats: '0', allowInstallments: false, installmentConfigs: [] as InstallmentConfig[], itinerary: [] as { title: string; description: string }[], supplements: [] as Supplement[], daysBeforeClose: 30, attivo: true }
+    form.value = { trip: '', price: '', originalPrice: '', depositPrice: '', startDate: '', endDate: '', maxParticipants: '', occupiedSeats: '0', allowInstallments: false, installmentConfigs: [] as InstallmentConfig[], itinerary: [] as { title: string; description: string }[], supplements: [] as Supplement[], daysBeforeClose: DEFAULT_DAYS_BEFORE_CLOSE, lastMinute: false, attivo: true }
     editingId.value = null
     formError.value = null
 }
@@ -96,6 +102,7 @@ const openEdit = (offer: any) => {
     form.value = {
         trip: offer.trip?.documentId || offer.trip?.id || offer.trip?.data?.id || '',
         price: String(offer.price || ''),
+        originalPrice: offer.originalPrice != null ? String(offer.originalPrice) : '',
         depositPrice: String(offer.depositPrice || ''),
         startDate: offer.startDate || '',
         endDate: offer.endDate || '',
@@ -118,7 +125,8 @@ const openEdit = (offer: any) => {
             : [],
         itinerary: offer.itinerary ? offer.itinerary.map((d: any) => ({ title: d.title || '', description: d.description || '' })) : [],
         supplements: Array.isArray(offer.supplement) ? offer.supplement.map((s: any) => ({ name: s.name || '', price: Number(s.price) || 0 })) : [],
-        daysBeforeClose: typeof offer.daysBeforeClose === 'number' ? offer.daysBeforeClose : 30,
+        daysBeforeClose: typeof offer.daysBeforeClose === 'number' ? offer.daysBeforeClose : DEFAULT_DAYS_BEFORE_CLOSE,
+        lastMinute: offer.lastMinute === true,
         attivo: offer.attivo !== undefined ? offer.attivo : true
     }
     formError.value = null
@@ -486,12 +494,45 @@ const importTripItinerary = async () => {
     }
 }
 
+// 0 è un valore valido (prenotabile fino al giorno della partenza): non va trasformato nel default.
+// Campo vuoto o non numerico -> default; valori negativi -> 0.
+const parseDaysBeforeClose = (value: number | string | null | undefined) => {
+    const n = parseInt(String(value), 10)
+    return Number.isFinite(n) ? Math.max(0, n) : DEFAULT_DAYS_BEFORE_CLOSE
+}
+
+const selectedOfferDiscount = computed(() => getDiscount(selectedOffer.value))
+
+// Anteprima sconto nel form
+const formDiscount = computed(() => getDiscount({ price: form.value.price, originalPrice: form.value.originalPrice }))
+
+// Perché un'offerta segnata last minute non comparirebbe sul sito (null se compare).
+// La regola è isLastMinuteVisible, la stessa del sito; qui si spiega solo quale condizione manca.
+const getLastMinuteIssue = (o: any) => {
+    if (!o.startDate) return null
+    const offer = { ...o, lastMinute: true, daysBeforeClose: parseDaysBeforeClose(o.daysBeforeClose) }
+    if (isLastMinuteVisible(offer)) return null
+    if (offer.attivo === false) return "L'offerta è disattivata: non comparirà sul sito."
+    // Prenotabile con 0 giorni di chiusura = non ancora partita
+    if (!isOfferBookable({ startDate: offer.startDate, daysBeforeClose: 0 }))
+        return 'La partenza è già passata: questa data non comparirà sul sito.'
+    if (!isOfferBookable(offer))
+        return `Le prenotazioni chiudono ${offer.daysBeforeClose} giorni prima della partenza: abbassa "Chiusura prenotazioni" (anche a 0), altrimenti non comparirà sul sito.`
+    return 'Non ci sono posti liberi: non comparirà nella sezione Last minute.'
+}
+
+const formLastMinuteIssue = computed(() => form.value.lastMinute ? getLastMinuteIssue(form.value) : null)
+
 const saveOffer = async () => {
     saving.value = true
     formError.value = null
     try {
         if (!form.value.trip) throw new Error('Seleziona un viaggio')
         if (!form.value.price) throw new Error('Il prezzo è obbligatorio')
+        // Prezzo pieno facoltativo: vuoto = nessuno sconto; se presente deve dare uno sconto reale (stessa regola dell'anteprima)
+        const originalPriceValue = String(form.value.originalPrice).trim() === '' ? null : Number(form.value.originalPrice)
+        if (originalPriceValue !== null && !formDiscount.value)
+            throw new Error('Il prezzo pieno deve dare uno sconto di almeno l\'1% sul prezzo (oppure lascialo vuoto)')
         if (!form.value.startDate || !form.value.endDate) throw new Error('Le date sono obbligatorie')
         if (!form.value.maxParticipants) throw new Error('I partecipanti max sono obbligatori')
 
@@ -499,6 +540,7 @@ const saveOffer = async () => {
             data: {
                 trip: form.value.trip,
                 price: parseFloat(form.value.price),
+                originalPrice: originalPriceValue,
                 depositPrice: parseFloat(form.value.depositPrice) || 0,
                 startDate: form.value.startDate,
                 endDate: form.value.endDate,
@@ -517,7 +559,8 @@ const saveOffer = async () => {
                     : [],
                 itinerary: form.value.itinerary.filter(d => d.title.trim()),
                 supplement: form.value.supplements.filter(s => s.name.trim()).map(s => ({ name: s.name, price: Number(s.price) || 0 })),
-                daysBeforeClose: Number(form.value.daysBeforeClose) || 30,
+                daysBeforeClose: parseDaysBeforeClose(form.value.daysBeforeClose),
+                lastMinute: form.value.lastMinute,
                 attivo: form.value.attivo
             },
         }
@@ -548,30 +591,53 @@ const saveOffer = async () => {
     }
 }
 
-const togglePriority = async (offer: any) => {
-    const docId = offer.documentId || offer.id
-    if (togglingPriority.value === docId) return
-    const next = !offer.inEvidenza
-    togglingPriority.value = docId
-    // Optimistic update
-    offer.inEvidenza = next
+const flagKey = (offer: any, field: string) => `${offer.documentId || offer.id}:${field}`
+
+// Inverte un flag booleano dell'offerta con aggiornamento ottimistico; restituisce il nuovo valore, null se fallisce
+const toggleOfferFlag = async (offer: any, field: 'inEvidenza' | 'lastMinute', errorMessage: string): Promise<boolean | null> => {
+    const key = flagKey(offer, field)
+    if (togglingFlag.value === key) return null
+    const next = !offer[field]
+    togglingFlag.value = key
+    offer[field] = next
     try {
-        const res = await fetch(`${apiUrl}/api/offers/${docId}`, {
+        const res = await fetch(`${apiUrl}/api/offers/${offer.documentId || offer.id}`, {
             method: 'PUT',
             headers: {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${token.value}`,
             },
-            body: JSON.stringify({ data: { inEvidenza: next } }),
+            body: JSON.stringify({ data: { [field]: next } }),
         })
         if (!res.ok) throw new Error('Errore aggiornamento')
-        toast.success(next ? 'Offerta messa in evidenza' : 'Offerta rimossa dalla evidenza')
+        return next
     } catch (err) {
-        // Rollback
-        offer.inEvidenza = !next
-        toast.error('Impossibile aggiornare la priorità')
+        offer[field] = !next
+        toast.error(errorMessage)
+        return null
     } finally {
-        togglingPriority.value = null
+        togglingFlag.value = null
+    }
+}
+
+const togglePriority = async (offer: any) => {
+    const next = await toggleOfferFlag(offer, 'inEvidenza', 'Impossibile aggiornare la priorità')
+    if (next !== null) toast.success(next ? 'Offerta messa in evidenza' : 'Offerta rimossa dalla evidenza')
+}
+
+const toggleLastMinute = async (offer: any) => {
+    const next = await toggleOfferFlag(offer, 'lastMinute', 'Impossibile aggiornare il last minute')
+    if (next === null) return
+    const issue = next ? getLastMinuteIssue(offer) : null
+    if (issue) {
+        toast.addToast({
+            type: 'warning',
+            title: 'Segnata come last minute, ma non visibile sul sito',
+            message: issue,
+            duration: 10000,
+        })
+    } else {
+        toast.success(next ? 'Offerta segnata come last minute' : 'Offerta rimossa dai last minute')
     }
 }
 
@@ -719,6 +785,27 @@ onMounted(fetchData)
                                                 placeholder="0.00" />
                                         </div>
                                     </div>
+                                    <div>
+                                        <Label class="text-xs font-bold text-slate-400 uppercase mb-1.5 block">Prezzo
+                                            pieno (€) — facoltativo, mostrato barrato</Label>
+                                        <div class="flex items-center gap-3">
+                                            <Input v-model="form.originalPrice" type="number" step="0.01"
+                                                class="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-800 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all placeholder:font-normal"
+                                                placeholder="Lascia vuoto se non c'è sconto" />
+                                            <Badge v-if="formDiscount"
+                                                class="shrink-0 bg-rose-500 text-white border-none font-black hover:bg-rose-500">
+                                                -{{ formDiscount.percent }}%
+                                            </Badge>
+                                        </div>
+                                        <p v-if="formDiscount" class="text-xs text-slate-500 mt-1">
+                                            Sul sito: <span class="line-through">{{ formDiscount.original }}€</span>
+                                            <span class="font-bold text-slate-800 ml-1">{{ form.price }}€</span>.
+                                            Acconto, rate e pagamento usano sempre il campo "Prezzo".
+                                        </p>
+                                        <p v-else-if="form.originalPrice && form.price" class="text-xs text-amber-600 mt-1">
+                                            Il prezzo pieno deve dare uno sconto di almeno l'1%, altrimenti non viene mostrato.
+                                        </p>
+                                    </div>
                                     <div class="grid grid-cols-2 gap-4">
                                         <div>
                                             <Label class="text-xs font-bold text-slate-400 uppercase mb-1.5 block">Data
@@ -778,11 +865,31 @@ onMounted(fetchData)
                                     <div class="mt-4">
                                         <Label class="text-xs font-bold text-slate-400 uppercase mb-1.5 block">Chiusura
                                             prenotazioni (giorni prima della partenza)</Label>
-                                        <Input v-model="form.daysBeforeClose" type="number"
+                                        <Input v-model="form.daysBeforeClose" type="number" min="0"
                                             class="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-800 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all placeholder:font-normal"
                                             placeholder="30" />
                                         <p class="text-xs text-slate-400 mt-1">Es. 7 = le prenotazioni chiudono una
                                             settimana prima della partenza</p>
+                                    </div>
+
+                                    <!-- Last Minute -->
+                                    <div class="mt-4 p-4 rounded-xl border"
+                                        :class="form.lastMinute ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-100'">
+                                        <div class="flex items-center gap-3">
+                                            <Switch id="offer-last-minute" :checked="form.lastMinute"
+                                                @update:checked="(v: boolean) => form.lastMinute = v" />
+                                            <Label for="offer-last-minute"
+                                                class="text-xs font-bold text-slate-900 uppercase tracking-wider cursor-pointer flex items-center gap-1.5">
+                                                <Zap class="w-3.5 h-3.5 text-amber-500" /> Last minute
+                                            </Label>
+                                        </div>
+                                        <p class="text-xs text-slate-500 mt-2">Compare nella sezione "Last minute" in
+                                            home finché è prenotabile e ci sono posti liberi.</p>
+                                        <p v-if="formLastMinuteIssue"
+                                            class="text-xs text-amber-700 font-medium mt-2 flex items-start gap-1.5">
+                                            <AlertTriangle class="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                            {{ formLastMinuteIssue }}
+                                        </p>
                                     </div>
 
                                     <!-- Installment Configuration -->
@@ -1086,6 +1193,10 @@ onMounted(fetchData)
                             class="border-b border-slate-50 hover:bg-slate-50/50 transition-colors cursor-pointer">
                             <td class="py-4 px-6">
                                 <p class="font-bold text-slate-800">{{ getTripTitle(offer) }}</p>
+                                <Badge v-if="offer.lastMinute"
+                                    class="mt-1 bg-amber-100 text-amber-700 border-none text-[10px] font-bold uppercase hover:bg-amber-100 gap-1">
+                                    <Zap class="w-3 h-3" /> Last minute
+                                </Badge>
                             </td>
                             <td class="py-4 px-4 hidden md:table-cell">
                                 <div class="flex items-center gap-1.5 text-sm text-slate-500">
@@ -1094,6 +1205,8 @@ onMounted(fetchData)
                                 </div>
                             </td>
                             <td class="py-4 px-4 text-right">
+                                <span v-if="getDiscount(offer)" class="block text-xs text-slate-400 line-through">€{{
+                                    getDiscount(offer)!.original }}</span>
                                 <span class="font-bold text-slate-800">€{{ offer.price }}</span>
                             </td>
                             <td class="py-4 px-4 text-center hidden sm:table-cell">
@@ -1104,14 +1217,26 @@ onMounted(fetchData)
                             </td>
                             <td class="py-4 px-6" @click.stop>
                                 <div class="flex items-center justify-end gap-2">
+                                    <button @click="toggleLastMinute(offer)"
+                                        :disabled="togglingFlag === flagKey(offer, 'lastMinute')"
+                                        :title="offer.lastMinute ? 'Rimuovi dai last minute' : 'Segna come last minute'"
+                                        class="p-2 rounded-xl transition-colors disabled:opacity-50"
+                                        :class="offer.lastMinute
+                                            ? 'text-amber-500 hover:bg-amber-50'
+                                            : 'text-slate-300 hover:text-amber-500 hover:bg-amber-50'">
+                                        <Loader2 v-if="togglingFlag === flagKey(offer, 'lastMinute')"
+                                            class="w-4 h-4 animate-spin" />
+                                        <Zap v-else class="w-4 h-4"
+                                            :class="offer.lastMinute ? 'fill-amber-400' : ''" />
+                                    </button>
                                     <button @click="togglePriority(offer)"
-                                        :disabled="togglingPriority === (offer.documentId || offer.id)"
+                                        :disabled="togglingFlag === flagKey(offer, 'inEvidenza')"
                                         :title="offer.inEvidenza ? 'Rimuovi dalla evidenza' : 'Metti in evidenza'"
                                         class="p-2 rounded-xl transition-colors disabled:opacity-50"
                                         :class="offer.inEvidenza
                                             ? 'text-rose-500 hover:bg-rose-50'
                                             : 'text-slate-300 hover:text-rose-500 hover:bg-rose-50'">
-                                        <Loader2 v-if="togglingPriority === (offer.documentId || offer.id)"
+                                        <Loader2 v-if="togglingFlag === flagKey(offer, 'inEvidenza')"
                                             class="w-4 h-4 animate-spin" />
                                         <Heart v-else class="w-4 h-4"
                                             :class="offer.inEvidenza ? 'fill-rose-500' : ''" />
@@ -1199,7 +1324,15 @@ onMounted(fetchData)
                         <div class="grid grid-cols-2 gap-4">
                             <div class="p-4 rounded-xl border border-slate-100 bg-white">
                                 <p class="text-xs font-bold text-slate-400 uppercase mb-1">Prezzo Totale</p>
-                                <p class="text-2xl font-black text-slate-900">€{{ selectedOffer.price }}</p>
+                                <p class="text-2xl font-black text-slate-900">
+                                    <span v-if="selectedOfferDiscount"
+                                        class="text-base font-bold text-slate-400 line-through mr-1">€{{
+                                            selectedOfferDiscount.original }}</span>
+                                    €{{ selectedOffer.price }}
+                                    <Badge v-if="selectedOfferDiscount"
+                                        class="ml-1 align-middle bg-rose-500 text-white border-none hover:bg-rose-500">
+                                        -{{ selectedOfferDiscount.percent }}%</Badge>
+                                </p>
                             </div>
                             <div class="p-4 rounded-xl border border-slate-100 bg-white">
                                 <p class="text-xs font-bold text-slate-400 uppercase mb-1">Acconto Richiesto</p>

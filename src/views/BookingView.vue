@@ -26,6 +26,7 @@ import {
 } from 'lucide-vue-next'
 import { getImageUrl } from '@/utils/image'
 import { isOfferBookable } from '@/utils/date'
+import { getDiscount } from '@/utils/price'
 
 const route = useRoute()
 const router = useRouter()
@@ -167,6 +168,7 @@ const supplementsTotal = computed(() => {
 })
 
 // price is now the TOTAL price (deposit is already included)
+const offerDiscount = computed(() => getDiscount(offer.value))
 const totalAmount = computed(() => (offer.value?.price || 0) * participants.value.length + supplementsTotal.value)
 const totalDeposit = computed(() => (offer.value?.depositPrice || 0) * participants.value.length)
 
@@ -694,7 +696,9 @@ onMounted(fetchOffer)
                                             <Users class="w-5 h-5 text-primary flex-shrink-0" />
                                             <span class="text-sm font-medium">{{ participants.length }} {{
                                                 participants.length === 1 ?
-                                                    'partecipante' : 'partecipanti' }} ({{ offer.price }}€ cad.)</span>
+                                                    'partecipante' : 'partecipanti' }} (<span v-if="offerDiscount"
+                                                    class="line-through text-slate-400 mr-1">{{ offerDiscount.original
+                                                    }}€</span>{{ offer.price }}€ cad.)</span>
                                         </div>
 
                                         <!-- Invoice Request (Relocated to Sidebar) -->

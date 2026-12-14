@@ -17,10 +17,23 @@ export interface Trip {
 const trips = ref<Trip[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
+// Più componenti della stessa pagina (es. home: Last minute + I Nostri Viaggi) chiedono gli stessi
+// viaggi insieme: una richiesta identica già in corso viene riusata invece di ripeterla.
+let pending: { key: string; promise: Promise<Trip[]> } | null = null
 
 export function useTrips() {
 
-    const fetchTrips = async (params: any = {}) => {
+    const fetchTrips = (params: any = {}): Promise<Trip[]> => {
+        const key = JSON.stringify(params)
+        if (pending?.key === key) return pending.promise
+        const promise = loadTrips(params).finally(() => {
+            if (pending?.promise === promise) pending = null
+        })
+        pending = { key, promise }
+        return promise
+    }
+
+    const loadTrips = async (params: any = {}) => {
         loading.value = true
         error.value = null
         try {

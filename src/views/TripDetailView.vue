@@ -20,8 +20,12 @@ import {
   X,
   Tag,
   ChevronDown,
+  Printer,
+  Zap,
 } from 'lucide-vue-next'
 import { getImageUrl } from '@/utils/image'
+import { getDiscount } from '@/utils/price'
+import TripPrintSheet from '@/components/Trips/TripPrintSheet.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -48,6 +52,7 @@ const fetchTrip = async () => {
         error.value = 'Viaggio non disponibile'
       } else {
         trip.value = tripData
+        preselectOfferFromQuery()
       }
     } else {
       error.value = 'Viaggio non trovato'
@@ -60,7 +65,8 @@ const fetchTrip = async () => {
   }
 }
 
-import { isOfferBookable } from '@/utils/date'
+import { isOfferBookable, formatOfferDateRange as formatDateRange, getOfferDuration as getDuration } from '@/utils/date'
+import { getAvailableSeats, isLastMinuteVisible } from '@/utils/offer'
 
 // Offers
 const offers = computed(() => {
@@ -70,9 +76,9 @@ const offers = computed(() => {
   const mapped = list.map((o: any) => o.attributes || o)
 
   // Sort: Bookable first, then Available, then Cheapest
-  return mapped.sort((a: any, b: any) => {
-    const aSeats = Math.max(0, (a.maxParticipants || 0) - (a.occupiedSeats || 0))
-    const bSeats = Math.max(0, (b.maxParticipants || 0) - (b.occupiedSeats || 0))
+  const sorted = mapped.sort((a: any, b: any) => {
+    const aSeats = getAvailableSeats(a)
+    const bSeats = getAvailableSeats(b)
 
     const aBookable = isOfferBookable(a)
     const bBookable = isOfferBookable(b)
@@ -91,15 +97,23 @@ const offers = computed(() => {
     // Priority 3: Price
     return (a.price ?? Infinity) - (b.price ?? Infinity)
   })
+
+  // Sconto e badge last minute calcolati una volta per data, non a ogni render
+  return sorted.map((o: any) => ({ ...o, discount: getDiscount(o), isLastMinute: isLastMinuteVisible(o) }))
 })
 
 const selectedOffer = computed(() => offers.value[selectedOfferIndex.value] || null)
 
-const cheapestPrice = computed(() => {
-  // Since offers are sorted by availability then price, the first one is the "effective" starting price
-  if (offers.value.length === 0) return null
-  return offers.value[0].price
-})
+// Link diretti a una data (es. dalla sezione Last minute): /viaggio/:slug?offerta=<documentId>
+function preselectOfferFromQuery() {
+  const wanted = route.query.offerta
+  if (!wanted) return
+  const index = offers.value.findIndex((o: any) => String(o.documentId ?? o.id) === String(wanted))
+  if (index >= 0) selectedOfferIndex.value = index
+}
+
+// Since offers are sorted by availability then price, the first one is the "effective" starting price
+const cheapestOffer = computed(() => offers.value[0] ?? null)
 
 // Image
 const imageUrl = computed(() => {
@@ -152,22 +166,6 @@ const reviewsList = computed(() => {
 })
 
 // Offer helpers
-const getAvailableSeats = (offer: any) => {
-  return Math.max(0, (offer?.maxParticipants || 0) - (offer?.occupiedSeats || 0))
-}
-
-const formatDateRange = (offer: any) => {
-  if (!offer?.startDate || !offer?.endDate) return ''
-  const fmt = (d: string) => new Date(d).toLocaleDateString('it-IT', { day: '2-digit', month: 'long', year: 'numeric' })
-  return `${fmt(offer.startDate)} — ${fmt(offer.endDate)}`
-}
-
-const getDuration = (offer: any) => {
-  if (!offer?.startDate || !offer?.endDate) return ''
-  const diff = Math.ceil((new Date(offer.endDate).getTime() - new Date(offer.startDate).getTime()) / (1000 * 60 * 60 * 24))
-  return `${diff + 1} ${diff + 1 === 1 ? 'giorno' : 'giorni'} / ${diff} ${diff === 1 ? 'notte' : 'notti'}`
-}
-
 const formatShortDate = (d: string) => {
   return new Date(d).toLocaleDateString('it-IT', { day: '2-digit', month: 'short' })
 }
@@ -180,6 +178,8 @@ const itinerary = computed(() => {
   if (Array.isArray(tripIt) && tripIt.length > 0) return tripIt
   return []
 })
+
+const printItinerary = () => window.print()
 
 const toggleDay = (index: number) => {
   if (expandedDays.value.has(index)) {
@@ -309,7 +309,11 @@ onMounted(fetchTrip)
               <div class="flex flex-col text-right">
                 <span class="text-xs text-slate-400 font-bold uppercase">{{ offers.length > 1 ? 'A partire da' :
                   'Prezzo' }}</span>
-                <span class="text-2xl font-black text-primary">{{ cheapestPrice }}€</span>
+                <div class="flex items-baseline justify-end gap-2">
+                  <span v-if="cheapestOffer?.discount" class="text-sm font-bold text-slate-400 line-through">{{
+                    cheapestOffer.discount.original }}€</span>
+                  <span class="text-2xl font-black text-primary">{{ cheapestOffer?.price }}€</span>
+                </div>
               </div>
             </div>
           </div>
@@ -354,7 +358,12 @@ onMounted(fetchTrip)
 
             <!-- Itinerary -->
             <div v-if="itinerary.length > 0">
-              <h2 class="text-2xl font-bold text-slate-900 mb-6">Programma del Viaggio</h2>
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+                <h2 class="text-2xl font-bold text-slate-900">Programma del Viaggio</h2>
+                <Button variant="outline" class="rounded-full gap-2" @click="printItinerary">
+                  <Printer class="w-4 h-4" /> Stampa programma
+                </Button>
+              </div>
               <div class="space-y-3">
                 <div v-for="(day, index) in itinerary" :key="index"
                   class="rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden transition-all duration-200 hover:shadow-md">
@@ -465,12 +474,20 @@ onMounted(fetchTrip)
                         <p class="text-sm font-bold text-slate-800">
                           {{ formatShortDate(offer.startDate) }} - {{ formatShortDate(offer.endDate) }}
                         </p>
+                        <span v-if="offer.isLastMinute"
+                          class="inline-flex items-center gap-1 mt-1 bg-amber-100 text-amber-700 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full">
+                          <Zap class="w-3 h-3" /> Last minute
+                        </span>
                         <p class="text-xs text-slate-500 mt-0.5">
                           {{ getAvailableSeats(offer) }} {{ getAvailableSeats(offer) === 1 ? 'posto disponibile' :
                             'posti disponibili' }}
                         </p>
                       </div>
-                      <span class="text-lg font-black text-primary">{{ offer.price }}€</span>
+                      <div class="flex flex-col items-end leading-tight">
+                        <span v-if="offer.discount" class="text-xs font-bold text-slate-400 line-through">{{
+                          offer.discount.original }}€</span>
+                        <span class="text-lg font-black text-primary">{{ offer.price }}€</span>
+                      </div>
                     </div>
                   </button>
                 </div>
@@ -481,7 +498,19 @@ onMounted(fetchTrip)
                 <CardContent class="p-0">
                   <!-- Price Header -->
                   <div class="bg-gradient-to-r from-primary to-primary/80 p-6 text-white">
+                    <div v-if="selectedOffer.discount || selectedOffer.isLastMinute" class="flex flex-wrap items-center gap-2 mb-2">
+                      <span v-if="selectedOffer.isLastMinute"
+                        class="inline-flex items-center gap-1 bg-amber-400 text-amber-950 text-xs font-black uppercase px-2.5 py-1 rounded-full">
+                        <Zap class="w-3.5 h-3.5" /> Last minute
+                      </span>
+                      <span v-if="selectedOffer.discount"
+                        class="bg-rose-500 text-white text-xs font-black px-2.5 py-1 rounded-full">
+                        -{{ selectedOffer.discount.percent }}%
+                      </span>
+                    </div>
                     <div class="flex items-baseline gap-2 mb-1">
+                      <span v-if="selectedOffer.discount" class="text-xl font-bold text-white/60 line-through">{{
+                        selectedOffer.discount.original }}€</span>
                       <span class="text-4xl font-black">{{ selectedOffer.price }}€</span>
                       <span class="text-white/70 text-sm">/ persona</span>
                     </div>
@@ -562,6 +591,11 @@ onMounted(fetchTrip)
           </div>
         </div>
       </section>
+
+      <!-- Versione stampabile del programma: fuori da #app, in stampa sostituisce tutta la pagina (vedi style.css) -->
+      <Teleport to="body">
+        <TripPrintSheet :trip="trip" :offer="selectedOffer" :itinerary="itinerary" />
+      </Teleport>
     </template>
 
     <!-- Lightbox -->
