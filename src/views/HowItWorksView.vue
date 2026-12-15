@@ -65,8 +65,15 @@ import { CreditCard, Plane, Users, Heart } from 'lucide-vue-next'
                             e trasparente</h2>
                         <p class="text-lg text-gray-600 font-medium leading-relaxed">
                             Blocca il tuo posto con € 100, rimborsabili entro 15 giorni.
-                            Nessuna quota di iscrizione e nessun costo nascosto: il prezzo è chiaro fin da subito.
-                            Il viaggio verrà confermato al raggiungimento del numero minimo di partecipanti.
+                            È prevista una quota di gestione che comprende l'assicurazione medico-bagaglio,
+                            l'accompagnatore dall'Italia, la gestione della prenotazione e l'assistenza da remoto
+                            24 ore su 24.
+                        </p>
+                        <p class="text-lg text-gray-600 font-medium leading-relaxed">
+                            Nessuna cassa comune e nessun costo nascosto: tutti i costi e i servizi inclusi sono
+                            indicati chiaramente fin da subito. Il viaggio verrà confermato al raggiungimento del
+                            numero minimo di partecipanti. Qualora tale numero non venisse raggiunto, è previsto il
+                            rimborso integrale delle somme versate.
                         </p>
                         <div class="flex items-center gap-4 text-secondary font-bold">
                             <CreditCard class="w-6 h-6" />
