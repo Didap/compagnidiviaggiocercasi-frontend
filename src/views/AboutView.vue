@@ -47,7 +47,7 @@ import Button from '@/components/ui/button/Button.vue'
             </div>
 
             <!-- Bottom Divider -->
-            <div class="absolute bottom-0 left-0 w-full overflow-hidden leading-[0] z-40 transform translate-y-px">
+            <div class="absolute bottom-0 left-0 w-full overflow-hidden leading-[0] z-40 transform translate-y-px pointer-events-none">
                 <svg viewBox="0 0 1200 120" preserveAspectRatio="none"
                     class="relative block w-[calc(100%+1.3px)] h-[60px] md:h-[120px]">
                     <path d="M1200 120L0 120 0 0z" class="fill-white"></path>
@@ -270,17 +270,13 @@ import Button from '@/components/ui/button/Button.vue'
                 <p class="text-xl text-gray-600 font-medium mb-12">Ancora pochi passi e farai parte della nostra storia.
                 </p>
                 <div class="flex flex-col sm:flex-row justify-center gap-4">
-                    <RouterLink to="/destinazioni">
-                        <Button size="lg" class="h-16 px-12 text-xl rounded-full shadow-2xl">
-                            Scopri i Viaggi
-                        </Button>
-                    </RouterLink>
-                    <RouterLink to="/contatti">
-                        <Button variant="outline" size="lg"
+                    <Button as-child size="lg" class="h-16 px-12 text-xl rounded-full shadow-2xl">
+                        <RouterLink to="/destinazioni">Scopri i Viaggi</RouterLink>
+                    </Button>
+                    <Button as-child variant="outline" size="lg"
                             class="h-16 px-12 text-xl rounded-full border-2 border-secondary/30 text-secondary hover:bg-secondary hover:text-white transition-all">
-                            Contattaci
-                        </Button>
-                    </RouterLink>
+                        <RouterLink to="/contatti">Contattaci</RouterLink>
+                    </Button>
                 </div>
             </div>
         </section>

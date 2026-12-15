@@ -48,7 +48,7 @@ import { CreditCard, Plane, Users, Heart } from 'lucide-vue-next'
             </div>
 
             <!-- Bottom Divider -->
-            <div class="absolute bottom-0 left-0 w-full overflow-hidden leading-[0] z-40 transform translate-y-px">
+            <div class="absolute bottom-0 left-0 w-full overflow-hidden leading-[0] z-40 transform translate-y-px pointer-events-none">
                 <svg viewBox="0 0 1200 120" preserveAspectRatio="none"
                     class="relative block w-[calc(100%+1.3px)] h-[60px] md:h-[120px]">
                     <path d="M1200 120L0 120 0 0z" class="fill-white"></path>
@@ -169,11 +169,9 @@ import { CreditCard, Plane, Users, Heart } from 'lucide-vue-next'
                 <h2 class="text-4xl md:text-6xl font-black text-primary leading-tight mb-8">Parti con
                     sconosciuti.<br />Torni con nuovi amici.</h2>
                 <p class="text-xl text-gray-600 font-medium mb-12">💛 Viaggi organizzati, semplici e chiari.</p>
-                <RouterLink to="/destinazioni">
-                    <Button size="lg" class="h-16 px-12 text-xl rounded-full shadow-2xl">
-                        Scegli la tua Destinazione
-                    </Button>
-                </RouterLink>
+                <Button as-child size="lg" class="h-16 px-12 text-xl rounded-full shadow-2xl">
+                    <RouterLink to="/destinazioni">Scegli la tua Destinazione</RouterLink>
+                </Button>
             </div>
         </section>
     </main>

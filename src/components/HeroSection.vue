@@ -78,7 +78,7 @@ import Button from '@/components/ui/button/Button.vue'
       </div>
     </div>
     <!-- Bottom Divider -->
-    <div class="absolute bottom-0 left-0 w-full overflow-hidden leading-[0] z-40 transform translate-y-px">
+    <div class="absolute bottom-0 left-0 w-full overflow-hidden leading-[0] z-40 transform translate-y-px pointer-events-none">
       <svg data-name="Layer 1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 120" preserveAspectRatio="none"
         class="relative block w-[calc(100%+1.3px)] h-[60px] md:h-[120px]">
         <path d="M1200 120L0 120 0 0z" class="fill-white"></path>

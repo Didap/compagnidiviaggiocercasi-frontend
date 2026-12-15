@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Navbar from '@/components/Navbar.vue'
 import Button from '@/components/ui/button/Button.vue'
@@ -26,6 +26,7 @@ import {
 import { getImageUrl } from '@/utils/image'
 import { getDiscount } from '@/utils/price'
 import TripPrintSheet from '@/components/Trips/TripPrintSheet.vue'
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
 import TripReviewForm from '@/components/Trips/TripReviewForm.vue'
 
 const route = useRoute()
@@ -181,7 +182,26 @@ const itinerary = computed(() => {
   return []
 })
 
-const printItinerary = () => window.print()
+// Download/stampa: si sceglie dalla select cosa mettere nel PDF, poi si apre la stampa del browser ("Salva come PDF")
+type PrintMode = 'program' | 'full'
+const printMode = ref<PrintMode>('program')
+const printChoice = ref<string | undefined>(undefined)
+
+// Le foto della versione completa vengono montate solo ora: aspetta che siano caricate, altrimenti escono vuote
+const waitForPrintImages = async () => {
+  const images = [...document.querySelectorAll<HTMLImageElement>('.print-sheet img')]
+  await Promise.all(images.map((img) => (img.complete ? Promise.resolve() : img.decode().catch(() => {}))))
+}
+
+const onPrintChoice = async (value: string) => {
+  if (value !== 'program' && value !== 'full') return
+  printMode.value = value
+  await nextTick()
+  await waitForPrintImages()
+  window.print()
+  // Torna al placeholder, così la stessa voce si può scegliere di nuovo
+  printChoice.value = undefined
+}
 
 const toggleDay = (index: number) => {
   if (expandedDays.value.has(index)) {
@@ -362,9 +382,17 @@ onMounted(fetchTrip)
             <div v-if="itinerary.length > 0">
               <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
                 <h2 class="text-2xl font-bold text-slate-900">Programma del Viaggio</h2>
-                <Button variant="outline" class="rounded-full gap-2" @click="printItinerary">
-                  <Printer class="w-4 h-4" /> Stampa programma
-                </Button>
+                <Select v-model="printChoice" @update:model-value="onPrintChoice">
+                  <SelectTrigger aria-label="Scarica o stampa il viaggio"
+                    class="w-auto gap-2 rounded-full h-10 px-4 font-medium border-slate-200 bg-white">
+                    <Printer class="w-4 h-4" />
+                    <SelectValue placeholder="Scarica / stampa" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="program">Solo il programma</SelectItem>
+                    <SelectItem value="full">Pagina completa (foto e dettagli)</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div class="space-y-3">
                 <div v-for="(day, index) in itinerary" :key="index"
@@ -601,7 +629,8 @@ onMounted(fetchTrip)
 
       <!-- Versione stampabile del programma: fuori da #app, in stampa sostituisce tutta la pagina (vedi style.css) -->
       <Teleport to="body">
-        <TripPrintSheet :trip="trip" :offer="selectedOffer" :itinerary="itinerary" />
+        <TripPrintSheet :trip="trip" :offer="selectedOffer" :itinerary="itinerary" :mode="printMode"
+          :cover-url="imageUrl" :gallery-urls="galleryUrls" :offers="offers" />
       </Teleport>
     </template>
 

@@ -1,4 +1,3 @@
-```html
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -75,19 +74,19 @@ onUnmounted(() => {
       </div>
       <!-- Authenticated -->
       <div v-if="isAuthenticated" class="hidden md:flex items-center gap-3">
-        <RouterLink v-if="isAdmin" to="/dashboard">
-          <Button variant="outline"
-            class="rounded-full px-5 border-primary/30 text-primary hover:bg-primary/5 transition-all gap-2">
+        <Button v-if="isAdmin" as-child variant="outline"
+          class="rounded-full px-5 border-primary/30 text-primary hover:bg-primary/5 transition-all gap-2">
+          <RouterLink to="/dashboard">
             <LayoutDashboard class="w-4 h-4" />
             <span class="font-medium text-sm">Dashboard</span>
-          </Button>
-        </RouterLink>
-        <RouterLink to="/profilo" class="flex items-center gap-2 text-secondary hover:text-primary transition-colors">
-          <Button variant="outline"
-            class="rounded-full border-secondary text-secondary hover:bg-secondary/5 transition-all">
+          </RouterLink>
+        </Button>
+        <Button as-child variant="outline"
+          class="rounded-full border-secondary text-secondary hover:bg-secondary/5 transition-all">
+          <RouterLink to="/profilo" aria-label="Profilo" title="Profilo">
             <UserCircle class="w-5 h-5" />
-          </Button>
-        </RouterLink>
+          </RouterLink>
+        </Button>
         <Button @click="logout"
           class="rounded-full px-6 shadow-md hover:shadow-lg transition-all hover:-translate-y-0.5" title="Esci">
           <LogOut class="w-4 h-4" />Esci
@@ -95,18 +94,14 @@ onUnmounted(() => {
       </div>
       <!-- Not Authenticated -->
       <div v-else class="hidden md:flex items-center gap-3">
-        <RouterLink to="/accedi">
-          <Button variant="outline"
-            class="rounded-full px-6 border-secondary text-secondary hover:bg-secondary/5 transition-all">
-            Accedi
-          </Button>
-        </RouterLink>
-        <RouterLink to="/registrati">
-          <Button variant="default"
-            class="rounded-full px-6 shadow-md hover:shadow-lg transition-all hover:-translate-y-0.5">
-            Registrati
-          </Button>
-        </RouterLink>
+        <Button as-child variant="outline"
+          class="rounded-full px-6 border-secondary text-secondary hover:bg-secondary/5 transition-all">
+          <RouterLink to="/accedi">Accedi</RouterLink>
+        </Button>
+        <Button as-child variant="default"
+          class="rounded-full px-6 shadow-md hover:shadow-lg transition-all hover:-translate-y-0.5">
+          <RouterLink to="/registrati">Registrati</RouterLink>
+        </Button>
       </div>
 
       <!-- Mobile Menu Button -->
@@ -179,32 +174,27 @@ onUnmounted(() => {
                   </div>
                 </div>
                 <div class="grid gap-3" :class="isAdmin ? 'grid-cols-3' : 'grid-cols-2'">
-                  <RouterLink v-if="isAdmin" to="/dashboard" @click="isMobileMenuOpen = false">
-                    <Button class="w-full rounded-2xl h-12 font-bold gap-1">
+                  <Button v-if="isAdmin" as-child class="w-full rounded-2xl h-12 font-bold gap-1">
+                    <RouterLink to="/dashboard" @click="isMobileMenuOpen = false">
                       <LayoutDashboard class="w-4 h-4" />Admin
-                    </Button>
-                  </RouterLink>
-                  <RouterLink to="/profilo" @click="isMobileMenuOpen = false">
-                    <Button variant="outline"
-                      class="w-full rounded-2xl h-12 font-bold border-slate-200">Profilo</Button>
-                  </RouterLink>
+                    </RouterLink>
+                  </Button>
+                  <Button as-child variant="outline" class="w-full rounded-2xl h-12 font-bold border-slate-200">
+                    <RouterLink to="/profilo" @click="isMobileMenuOpen = false">Profilo</RouterLink>
+                  </Button>
                   <Button @click="logout" variant="ghost"
                     class="w-full rounded-2xl h-12 font-bold text-red-500 hover:text-red-600 hover:bg-red-50">Esci</Button>
                 </div>
               </template>
               <template v-else>
                 <div class="flex flex-col gap-3">
-                  <RouterLink to="/accedi" @click="isMobileMenuOpen = false" class="w-full">
-                    <Button variant="outline"
-                      class="w-full h-14 rounded-2xl text-lg font-bold border-secondary text-secondary">
-                      Accedi
-                    </Button>
-                  </RouterLink>
-                  <RouterLink to="/registrati" @click="isMobileMenuOpen = false" class="w-full">
-                    <Button class="w-full h-14 rounded-2xl text-lg font-bold shadow-lg shadow-primary/20">
-                      Registrati
-                    </Button>
-                  </RouterLink>
+                  <Button as-child variant="outline"
+                    class="w-full h-14 rounded-2xl text-lg font-bold border-secondary text-secondary">
+                    <RouterLink to="/accedi" @click="isMobileMenuOpen = false">Accedi</RouterLink>
+                  </Button>
+                  <Button as-child class="w-full h-14 rounded-2xl text-lg font-bold shadow-lg shadow-primary/20">
+                    <RouterLink to="/registrati" @click="isMobileMenuOpen = false">Registrati</RouterLink>
+                  </Button>
                 </div>
               </template>
             </div>
