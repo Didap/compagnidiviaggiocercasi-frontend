@@ -39,7 +39,9 @@ export function useTrips() {
         try {
             const defaultParams = {
                 'populate[image][fields]': 'url',
-                'populate[reviews][populate]': '*',
+                // Solo il voto: serve a media e conteggio nelle card (le recensioni
+                // popolate sono solo quelle pubblicate, cioè approvate dall'admin)
+                'populate[reviews][fields][0]': 'rating',
                 'populate[offers][populate]': '*',
                 'populate[offers][filters][attivo][$eq]': 'true',
                 'filters[attivo][$eq]': 'true',

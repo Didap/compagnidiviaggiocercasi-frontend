@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watchEffect } from 'vue'
 import { useAuth } from '@/composables/useAuth'
 import Card from '@/components/ui/card/Card.vue'
 import CardContent from '@/components/ui/card/CardContent.vue'
@@ -8,11 +8,13 @@ import { Star, Trash2, Loader2, Eye, EyeOff, X } from 'lucide-vue-next'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { useToast } from '@/composables/useToast'
 import { CardListSkeleton } from '@/components/ui/skeleton'
-import { fetchAllPages } from '@/lib/api'
+import { $api } from '@/lib/api'
+import { usePendingReviews } from '@/composables/usePendingReviews'
 
 const { token } = useAuth()
 const apiUrl = import.meta.env.VITE_API_URL
 const toast = useToast()
+const { pendingCount } = usePendingReviews()
 
 const reviews = ref<any[]>([])
 const loading = ref(true)
@@ -27,27 +29,21 @@ const itemToDelete = ref<any>(null)
 const fetchReviews = async () => {
     loading.value = true
     try {
-        // In Strapi v5 non esiste più publicationState=preview: la lista di
-        // moderazione legge le bozze (esistono per ogni recensione) e ricava
-        // lo stato "pubblicata" dalla presenza della versione published.
-        const [drafts, published] = await Promise.all([
-            fetchAllPages(
-                `/api/reviews?populate[trip][fields]=title&populate[user][fields]=username&sort[0]=createdAt:desc&sort[1]=id:desc&status=draft`,
-                token.value
-            ),
-            fetchAllPages(`/api/reviews?fields[0]=publishedAt`, token.value),
-        ])
-        const publishedByDoc = new Map(published.map((r: any) => [r.documentId, r.publishedAt]))
-        reviews.value = drafts.map((r: any) => ({
-            ...r,
-            publishedAt: publishedByDoc.get(r.documentId) || null,
-        }))
+        // Route admin: tutte le recensioni (prima quelle da approvare), con
+        // publishedAt valorizzato solo se approvate
+        const res: any = await $api('/api/reviews/moderation')
+        reviews.value = res.data || []
     } catch (err) {
         console.error('Error:', err)
     } finally {
         loading.value = false
     }
 }
+
+// Il badge della sidebar segue la lista (pubblica/nascondi/elimina)
+watchEffect(() => {
+    if (!loading.value) pendingCount.value = reviews.value.filter((r: any) => !r.publishedAt).length
+})
 
 const togglePublish = async (review: any) => {
     const isPublished = !!review.publishedAt
@@ -69,7 +65,7 @@ const togglePublish = async (review: any) => {
             throw new Error('Failed to update')
         }
 
-        toast.success(isPublished ? 'Recensione nascosta (Bozza)' : 'Recensione pubblicata')
+        toast.success(isPublished ? 'Recensione nascosta dal sito' : 'Recensione approvata e pubblicata')
     } catch (err) {
         console.error('Error toggling publish:', err)
         toast.error('Errore nell\'aggiornamento dello stato')
@@ -151,7 +147,7 @@ onMounted(fetchReviews)
                                 <Badge
                                     :class="review.publishedAt ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'"
                                     class="border-none font-bold text-[10px] uppercase">
-                                    {{ review.publishedAt ? 'Pubblicata' : 'Bozza' }}
+                                    {{ review.publishedAt ? 'Pubblicata' : 'Da approvare' }}
                                 </Badge>
                             </div>
                             <!-- Stars -->
@@ -172,7 +168,7 @@ onMounted(fetchReviews)
                             <button @click="togglePublish(review)" :class="[
                                 'p-2 rounded-xl transition-colors flex-shrink-0',
                                 review.publishedAt ? 'text-green-600 hover:bg-green-50' : 'text-slate-400 hover:bg-slate-100'
-                            ]" :title="review.publishedAt ? 'Nascondi' : 'Pubblica'">
+                            ]" :title="review.publishedAt ? 'Nascondi dal sito' : 'Approva e pubblica'">
                                 <Eye v-if="review.publishedAt" class="w-4 h-4" />
                                 <EyeOff v-else class="w-4 h-4" />
                             </button>
@@ -224,13 +220,13 @@ onMounted(fetchReviews)
                             <Badge
                                 :class="selectedReview.publishedAt ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'"
                                 class="border-none font-bold">
-                                {{ selectedReview.publishedAt ? 'Pubblicata' : 'Bozza' }}
+                                {{ selectedReview.publishedAt ? 'Pubblicata' : 'Da approvare' }}
                             </Badge>
                             <div class="flex items-center gap-2">
                                 <button @click="togglePublish(selectedReview)"
                                     class="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
                                     :class="selectedReview.publishedAt ? 'bg-amber-100 text-amber-700 hover:bg-amber-200' : 'bg-green-100 text-green-700 hover:bg-green-200'">
-                                    {{ selectedReview.publishedAt ? 'Nascondi' : 'Pubblica' }}
+                                    {{ selectedReview.publishedAt ? 'Nascondi' : 'Approva e pubblica' }}
                                 </button>
                                 <button @click="deleteReview(selectedReview); selectedReview = null"
                                     class="px-3 py-1.5 bg-red-100 text-red-700 hover:bg-red-200 rounded-lg text-xs font-bold transition-colors">

@@ -1,47 +1,27 @@
 import { ref } from 'vue'
 import { useToast } from './useToast'
 import { useAuth } from './useAuth'
+import { $api } from '@/lib/api'
 
 export function useReviews() {
     const { success, error } = useToast()
     const { token, user } = useAuth()
     const loading = ref(false)
 
-    // Create a new review
-    const createReview = async (tripId: number, rating: number, content: string, authorName: string) => {
-        if (!tripId || !rating || !authorName) {
-            error('Compila tutti i campi obbligatori.', 'Errore')
-            return false
-        }
-
+    // Crea una recensione: anche senza account (dalla pagina del viaggio).
+    // Il backend la salva come bozza finché l'admin non la approva.
+    const createReview = async (review: {
+        trip: string // documentId del viaggio
+        rating: number
+        content: string
+        authorName?: string
+        website?: string // honeypot anti-bot, deve restare vuoto
+    }) => {
         loading.value = true
         try {
-            const response = await fetch(`${import.meta.env.VITE_API_URL}/api/reviews`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token.value}`
-                },
-                body: JSON.stringify({
-                    data: {
-                        trip: tripId,
-                        rating: rating,
-                        content: content,
-                        authorName: authorName,
-                        user: user.value?.id,
-                        travelPeriod: new Date().toISOString() // Optional, defaults to now
-                    }
-                })
-            })
-
-            if (!response.ok) {
-                const errorData = await response.json()
-                throw new Error(errorData.error?.message || 'Errore durante l\'invio della recensione')
-            }
-
-            success('Grazie per il tuo feedback.', 'Recensione inviata!')
+            await $api('/api/reviews', { method: 'POST', body: JSON.stringify({ data: review }) })
+            success('Grazie! Sarà pubblicata sulla pagina del viaggio dopo l\'approvazione del nostro staff.', 'Recensione inviata!')
             return true
-
         } catch (err: any) {
             console.error('Error creating review:', err)
             error(err.message || 'Impossibile inviare la recensione.', 'Errore')

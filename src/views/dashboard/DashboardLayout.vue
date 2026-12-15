@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter, RouterLink, RouterView, useRoute } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
+import { usePendingReviews } from '@/composables/usePendingReviews'
 import {
     LayoutDashboard,
     Map,
@@ -24,19 +25,21 @@ const route = useRoute()
 const { user, fullName, fetchMe, logout, isAdmin } = useAuth()
 const sidebarOpen = ref(false)
 
-const navItems = [
+const { pendingCount, refreshPendingReviews } = usePendingReviews()
+
+const navItems = computed(() => [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, exact: true },
     { to: '/dashboard/prenotazioni', label: 'Prenotazioni', icon: Ticket },
     { to: '/dashboard/viaggi', label: 'Viaggi', icon: Map },
     { to: '/dashboard/offerte', label: 'Offerte', icon: Tag },
     { to: '/dashboard/posts', label: 'Articoli', icon: FileText },
-    { to: '/dashboard/recensioni', label: 'Recensioni', icon: Star },
+    { to: '/dashboard/recensioni', label: 'Recensioni', icon: Star, badge: pendingCount.value },
     { to: '/dashboard/utenti', label: 'Utenti', icon: Users },
     { to: '/dashboard/proposte', label: 'Proposte', icon: ClipboardList },
     { to: '/dashboard/newsletter', label: 'Newsletter', icon: Mail },
-]
+] as { to: string, label: string, icon: any, exact?: boolean, badge?: number }[])
 
-const isActive = (item: typeof navItems[0]) => {
+const isActive = (item: typeof navItems.value[0]) => {
     if (item.exact) return route.path === item.to
     return route.path.startsWith(item.to)
 }
@@ -50,7 +53,9 @@ onMounted(async () => {
     await fetchMe()
     if (!isAdmin.value) {
         router.push('/')
+        return
     }
+    refreshPendingReviews()
 })
 </script>
 
@@ -76,6 +81,9 @@ onMounted(async () => {
                 ]">
                     <component :is="item.icon" class="w-5 h-5" />
                     {{ item.label }}
+                    <span v-if="item.badge"
+                        class="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center"
+                        :title="`${item.badge} da approvare`">{{ item.badge }}</span>
                 </RouterLink>
             </nav>
 
@@ -142,6 +150,9 @@ onMounted(async () => {
                                 ]">
                                 <component :is="item.icon" class="w-5 h-5" />
                                 {{ item.label }}
+                                <span v-if="item.badge"
+                                    class="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center"
+                                    :title="`${item.badge} da approvare`">{{ item.badge }}</span>
                             </RouterLink>
                         </nav>
                         <div class="p-4 border-t border-slate-100">

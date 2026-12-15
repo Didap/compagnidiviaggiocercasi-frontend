@@ -218,6 +218,9 @@ const closeDetail = () => {
 }
 
 // Review Modal
+const refreshReviews = async () => {
+    userReviews.value = await fetchUserReviews()
+}
 const reviewBooking = ref<any>(null)
 const isReviewOpen = ref(false)
 
@@ -834,6 +837,12 @@ onMounted(async () => {
                                                     <p
                                                         class="text-xs text-slate-400 mt-3 font-bold uppercase tracking-wider">
                                                         La tua recensione</p>
+                                                    <p v-if="getReviewForBooking(booking).publishedAt"
+                                                        class="text-xs text-green-600 mt-1 font-medium">
+                                                        Pubblicata sulla pagina del viaggio</p>
+                                                    <p v-else class="text-xs text-amber-600 mt-1 font-medium">
+                                                        In attesa di approvazione: sarà visibile sulla pagina del
+                                                        viaggio dopo la verifica del nostro staff</p>
                                                 </div>
                                             </template>
                                             <template v-else>
@@ -891,7 +900,7 @@ onMounted(async () => {
 
                         <!-- Review Modal -->
                         <ReviewDialog :isOpen="isReviewOpen" :booking="reviewBooking" @close="closeReview"
-                            @submitted="fetchMyTrips" />
+                            @submitted="refreshReviews" />
 
                         <!-- My Trips (Grid) -->
                         <div>

@@ -26,6 +26,7 @@ import {
 import { getImageUrl } from '@/utils/image'
 import { getDiscount } from '@/utils/price'
 import TripPrintSheet from '@/components/Trips/TripPrintSheet.vue'
+import TripReviewForm from '@/components/Trips/TripReviewForm.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -42,7 +43,7 @@ const apiUrl = import.meta.env.VITE_API_URL
 const fetchTrip = async () => {
   try {
     const slug = route.params.slug
-    const response = await fetch(`${apiUrl}/api/trips?filters[slug][$eq]=${slug}&populate[image][fields]=url&populate[gallery][fields]=url&populate[reviews][populate]=*&populate[itinerary][populate]=*&populate[offers][filters][attivo][$eq]=true&populate[offers][populate][itinerary][populate]=*`)
+    const response = await fetch(`${apiUrl}/api/trips?filters[slug][$eq]=${slug}&populate[image][fields]=url&populate[gallery][fields]=url&populate[reviews][fields][0]=authorName&populate[reviews][fields][1]=rating&populate[reviews][fields][2]=content&populate[reviews][fields][3]=travelPeriod&populate[reviews][fields][4]=createdAt&populate[reviews][fields][5]=verified&populate[reviews][sort][0]=createdAt:desc&populate[itinerary][populate]=*&populate[offers][filters][attivo][$eq]=true&populate[offers][populate][itinerary][populate]=*`)
     if (!response.ok) throw new Error(`Errore HTTP: ${response.status}`)
     const data = await response.json()
     if (data.data && data.data.length > 0) {
@@ -162,6 +163,7 @@ const reviewsList = computed(() => {
     user: r.attributes?.authorName ?? r.authorName ?? 'Viaggiatore',
     travelPeriod: formatTravelPeriod(r.attributes?.travelPeriod ?? r.travelPeriod ?? ''),
     createdAt: r.attributes?.createdAt ?? r.createdAt,
+    verified: !!r.verified,
   }))
 })
 
@@ -388,12 +390,16 @@ onMounted(fetchTrip)
             </div>
 
             <!-- Reviews -->
-            <div v-if="reviewsList.length > 0">
+            <div>
               <h2 class="text-2xl font-bold text-slate-900 mb-6">
                 Recensioni
-                <span class="text-lg font-normal text-slate-400 ml-2">({{ reviewsList.length }})</span>
+                <span v-if="reviewsList.length > 0" class="text-lg font-normal text-slate-400 ml-2">({{ reviewsList.length }})</span>
               </h2>
+              <p v-if="reviewsList.length === 0" class="text-slate-500 mb-6">
+                Ancora nessuna recensione per questo viaggio: racconta tu per primo com'è andata!
+              </p>
               <div class="space-y-6">
+                <TripReviewForm :trip-id="trip.documentId" />
                 <Card v-for="(review, index) in reviewsList" :key="index"
                   class="rounded-3xl border-none shadow-sm hover:shadow-lg transition-all duration-300 overflow-hidden bg-white">
                   <CardContent class="p-8">
@@ -413,7 +419,7 @@ onMounted(fetchTrip)
                             <h3 class="text-lg font-bold text-slate-900 truncate pr-2">
                               {{ review.user.split('@')[0] }}
                             </h3>
-                            <div
+                            <div v-if="review.verified" title="Ha partecipato a questo viaggio"
                               class="flex items-center gap-1 bg-green-50 text-green-700 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border border-green-100">
                               <Shield class="w-3 h-3" />
                               <span>Verificato</span>
@@ -443,7 +449,8 @@ onMounted(fetchTrip)
                         </div>
 
                         <!-- Content -->
-                        <p class="text-slate-700 leading-relaxed text-base italic pl-4 border-l-4 border-slate-100">
+                        <p v-if="review.content"
+                          class="text-slate-700 leading-relaxed text-base italic pl-4 border-l-4 border-slate-100">
                           "{{ review.content }}"
                         </p>
                       </div>

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { X, Star, Loader2 } from 'lucide-vue-next'
+import { X, Loader2 } from 'lucide-vue-next'
 import { useReviews } from '@/composables/useReviews'
-import { useAuth } from '@/composables/useAuth'
+import StarRatingInput from '@/components/StarRatingInput.vue'
 
 const props = defineProps<{
     isOpen: boolean
@@ -16,12 +16,10 @@ const emit = defineEmits<{
 
 // Composables
 const { createReview, loading } = useReviews()
-const { user } = useAuth()
 
 // State
 const rating = ref<number>(0)
 const content = ref<string>('')
-const hoverRating = ref<number>(0)
 
 // Computeds
 const trip = computed(() => {
@@ -32,20 +30,14 @@ const trip = computed(() => {
 })
 
 // Actions
-    const submitReview = async () => {
-        if (!trip.value || !user.value) return
+const submitReview = async () => {
+    if (!trip.value) return
 
-        console.log('ReviewDialog Submit. Trip:', trip.value)
-        console.log('ReviewDialog Submit. ID to send:', trip.value.id || trip.value.documentId)
-
-        const authorName = `${user.value.firstName} ${user.value.lastName}`.trim() || user.value.username
-
-        const success = await createReview(
-            trip.value.id || trip.value.documentId, 
-            rating.value,
-            content.value,
-            authorName
-        )
+    const success = await createReview({
+        trip: trip.value.documentId,
+        rating: rating.value,
+        content: content.value,
+    })
 
     if (success) {
         emit('submitted')
@@ -59,7 +51,6 @@ const close = () => {
     setTimeout(() => {
         rating.value = 0
         content.value = ''
-        hoverRating.value = 0
     }, 300)
 }
 
@@ -101,26 +92,9 @@ const close = () => {
                         <!-- Rating -->
                         <div class="space-y-2 text-center">
                             <p class="text-sm font-bold text-slate-600 mb-2">Come valuti questa esperienza?</p>
-                            <div class="flex items-center justify-center gap-2">
-                                <button v-for="star in 5" :key="star" 
-                                        @mouseenter="hoverRating = star"
-                                        @mouseleave="hoverRating = 0"
-                                        @click="rating = star"
-                                        class="transition-transform hover:scale-110 focus:outline-none p-1">
-                                    <Star 
-                                        class="w-8 h-8 transition-colors"
-                                        :class="(hoverRating || rating) >= star ? 'fill-amber-400 text-amber-400' : 'text-slate-300'"
-                                        stroke-width="2"
-                                    />
-                                </button>
+                            <div class="flex justify-center">
+                                <StarRatingInput v-model="rating" />
                             </div>
-                            <p class="text-sm text-slate-400 h-5 font-medium transition-all">
-                                <span v-if="rating === 1">Pessima</span>
-                                <span v-else-if="rating === 2">Mediocre</span>
-                                <span v-else-if="rating === 3">Buona</span>
-                                <span v-else-if="rating === 4">Ottima</span>
-                                <span v-else-if="rating === 5">Indimenticabile!</span>
-                            </p>
                         </div>
 
                         <!-- Comment -->
